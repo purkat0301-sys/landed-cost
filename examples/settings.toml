@@ -1,0 +1,27 @@
+# All rates are examples. Use the official rates for your country and product codes.
+base_currency = "USD"
+import_vat_recoverable = false
+sales_vat_rate = "0"
+target_margin = "25%"
+low_margin = "10%"
+
+[fx]            # 1 unit of currency = this many USD
+CNY = "0.14"
+EUR = "1.08"
+
+[categories.electronics]
+duty_rate = "5%"
+import_vat_rate = "12%"
+
+[categories.apparel]
+duty_rate = "10%"
+import_vat_rate = "12%"
+
+[platforms.marketplace]
+fee_rate = "12%"
+payment_rate = "2%"
+fixed_fee = "0.30"
+
+[platforms.own-shop]
+payment_rate = "3%"
+fixed_fee = "0.30"

@@ -1,0 +1,4 @@
+sku,name,quantity,purchase_currency,purchase_price,freight,freight_currency,category,platform,duty_rate,other_cost,ad_cost,loss_rate,price,target_margin
+EB-01,Wireless earbuds,500,CNY,62,4200,CNY,electronics,marketplace,,0.40,1.50,2%,24.99,
+TS-02,Cotton T-shirt,1000,CNY,18,3000,CNY,apparel,own-shop,,0.25,0.80,1%,14.00,30%
+PB-03,Power bank 10000mAh,300,USD,6.10,450,USD,electronics,marketplace,8%,0.35,2.20,3%,13.99,
