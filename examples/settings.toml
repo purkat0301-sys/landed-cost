@@ -25,3 +25,16 @@ fixed_fee = "0.30"
 [platforms.own-shop]
 payment_rate = "3%"
 fixed_fee = "0.30"
+
+# One container shared by several SKUs (used by examples/shared_shipment.csv).
+# allocate_by: weight | volume | chargeable | value | quantity
+[shipments.SEA-01]
+freight = "9800"
+currency = "CNY"
+allocate_by = "volume"
+
+[shipments.AIR-02]
+freight = "1500"
+currency = "USD"
+allocate_by = "chargeable"   # larger of weight_kg and volume_m3 x 1,000,000 / volumetric_divisor
+volumetric_divisor = "6000"

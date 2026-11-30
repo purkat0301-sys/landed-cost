@@ -2,7 +2,7 @@
 
 One improvement ships every week.
 
-- **Week 1:** freight allocation by weight or volume (`weight_kg`, `volume_m3` columns).
-- **Week 2:** FOB duty basis and insurance; per-category excise.
-- **Week 3:** `landed-cost whatif` price ladder (profit at price steps) and FX sensitivity.
-- **Week 4:** XLSX report with formulas, PyPI release.
+- **Done in 0.2.0 (2026-11-30):** freight allocation by weight, volume, chargeable weight, value or quantity for shared shipments (`shipment`, `weight_kg`, `volume_m3` columns).
+- **Next week:** FOB duty basis and insurance; per-category excise.
+- **After that:** `landed-cost whatif` price ladder (profit at price steps) and FX sensitivity.
+- **Later:** XLSX report with formulas, PyPI release.

@@ -21,4 +21,5 @@ jobs:
       - name: README examples
         run: |
           landed-cost batch examples/skus.csv --settings examples/settings.toml
+          landed-cost batch examples/shared_shipment.csv --settings examples/settings.toml | grep "shipment SEA-01: freight 1372.00 USD split by volume"
           landed-cost quick --price 25 --cost 9 --freight 300 --qty 200 --duty 10% --import-vat 12% --fee 15% | grep "break even price  15.22"

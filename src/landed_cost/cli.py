@@ -13,7 +13,7 @@ except ModuleNotFoundError:  # Python 3.10
     import tomli as tomllib  # type: ignore[no-redef]
 
 from . import __version__
-from .core import Settings, Sku, calculate, dec
+from .core import Settings, Sku, allocate_freight, calculate, dec
 
 COLUMNS = ["sku", "landed", "unit_cost", "net_revenue", "fees", "profit", "margin",
            "break_even_price", "target_price", "batch_cost", "batch_profit", "roi", "status"]
@@ -100,9 +100,32 @@ def main(argv=None) -> int:
         text = sys.stdin.read() if a.csv == "-" else Path(a.csv).read_text(encoding="utf-8-sig")
         rows_in = [r for r in csv.DictReader(io.StringIO(text)) if any((v or "").strip() for v in r.values())]
         results, errors = [], []
+        parsed: list[tuple[int, Sku]] = []
         for i, row in enumerate(rows_in, start=2):
             try:
-                results.append(calculate(Sku.from_row(row), s).rounded())
+                parsed.append((i, Sku.from_row(row)))
+            except ValueError as exc:
+                errors.append(f"line {i}: {exc}")
+        # shared shipments: split freight first; a problem in one shipment skips only its lines
+        shipments, bad = {}, set()
+        by_ship: dict[str, list[tuple[int, Sku]]] = {}
+        for i, it in parsed:
+            if it.shipment:
+                by_ship.setdefault(it.shipment, []).append((i, it))
+        for sid, members in by_ship.items():
+            try:
+                shipments.update(allocate_freight([it for _, it in members], s))
+            except ValueError as exc:
+                lines = ", ".join(str(i) for i, _ in members)
+                errors.append(f"line(s) {lines}: {exc}")
+                bad.update(i for i, _ in members)
+        for i, it in parsed:
+            if i in bad:
+                continue
+            try:
+                r = calculate(it, s).rounded()
+                r["shipment"] = it.shipment
+                results.append(r)
             except ValueError as exc:
                 errors.append(f"line {i}: {exc}")
         if a.output:
@@ -120,6 +143,9 @@ def main(argv=None) -> int:
             tot_profit = sum(r["batch_profit"] for r in results)
             print(f"\n{len(results)} SKUs ({s.base_currency}); batch cost {tot_cost}, batch profit {tot_profit}; "
                   f"LOSS: {sum(r['status'] == 'LOSS' for r in results)}, LOW: {sum(r['status'] == 'LOW' for r in results)}")
+            for sid, info in shipments.items():
+                print(f"shipment {sid}: freight {info['freight'].quantize(dec('0.01'))} {s.base_currency} split by "
+                      f"{info['allocate_by']} over {info['lines']} SKU line(s)")
         for e in errors:
             print("error: " + e, file=sys.stderr)
         return 1 if errors else 0

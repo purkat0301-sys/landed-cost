@@ -28,6 +28,7 @@ Most sellers do this in a spreadsheet that breaks the first time a rate changes.
 
 - 📦 **Full landed cost**: product (FX-converted) + per-unit freight = CIF value; duty on CIF; import VAT on CIF + duty
 - 🧾 **VAT-aware**: import VAT recoverable or not; selling prices treated as VAT-inclusive with any sales VAT rate
+- ⚖️ **Shared shipments split fairly**: one container or air shipment for many SKUs, freight split by `weight`, `volume`, `chargeable` weight (larger of actual and volumetric, divisor configurable), purchase `value` or `quantity`
 - 🛒 **Platform fees**: commission %, payment %, fixed fee per order, per platform
 - 💸 **Real unit cost**: plus other costs, ad cost per unit and a loss / returns provision
 - 🎯 **Pricing answers**: profit, margin, ROI, **break-even price** and **price for your target margin** (solved exactly, tested)
@@ -74,6 +75,9 @@ Every formula is written out at the top of [`core.py`](src/landed_cost/core.py).
 |---|---|
 | [`settings.toml`](examples/settings.toml) | base currency, FX rates, duty and import VAT per category, fees per platform, sales VAT, target and minimum margin |
 | [`skus.csv`](examples/skus.csv) | one row per SKU: quantity, purchase price and currency, shipment freight, category, platform, optional duty override, other / ad cost, loss rate, selling price, optional target margin |
+| [`shared_shipment.csv`](examples/shared_shipment.csv) | SKUs that share a shipment: a `shipment` id from `[shipments.<id>]` in `settings.toml`, plus per-unit `weight_kg` and / or `volume_m3` |
+
+Shared shipment: `landed-cost batch examples/shared_shipment.csv --settings examples/settings.toml`. Each line gets `shipment freight x its share / its quantity`, where its share is its basis (for example weight per unit x quantity) over the shipment total. A missing weight or volume stops that shipment with an error instead of guessing; other lines still run.
 
 ## Use it from Python
 
@@ -111,12 +115,12 @@ Prefer a ready-made spreadsheet with the same math, 60 SKU rows and a dashboard?
 ## Limitations
 
 - Duty basis is CIF only; excise, anti-dumping duties and minimum duties are not modelled.
-- Freight is split evenly per unit (not by weight or volume yet).
+- Freight in a row's own `freight` column is split evenly per unit of that row; use a shared shipment for a weight, volume, chargeable-weight or value split. Insurance and other shipment-level costs are not split yet (put them into the shipment freight or `other_cost`).
 - Not on PyPI yet; install from GitHub.
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md): freight split by weight/volume, FOB basis, what-if price tables, XLSX report.
+See [ROADMAP.md](ROADMAP.md): FOB basis and insurance, what-if price tables, XLSX report.
 
 ## Related tools
 
