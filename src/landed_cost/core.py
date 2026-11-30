@@ -3,6 +3,7 @@
 Definitions (per unit, in the base currency):
   product      = purchase price x FX rate
   freight      = shipment freight x FX rate / quantity
+                 + share of a shared shipment's freight (see allocate_freight)
   cif          = product + freight            (customs value; CIF basis)
   duty         = cif x duty rate
   import_vat   = (cif + duty) x import VAT rate
@@ -57,6 +58,26 @@ class Platform:
         self.fee_rate, self.payment_rate, self.fixed_fee = dec(self.fee_rate), dec(self.payment_rate), dec(self.fixed_fee)
 
 
+ALLOCATION_BASES = ("weight", "volume", "chargeable", "value", "quantity")
+
+
+@dataclass
+class Shipment:
+    freight: Decimal = ZERO            # whole shipment, in currency
+    currency: str = ""
+    allocate_by: str = "weight"        # weight | volume | chargeable | value | quantity
+    volumetric_divisor: Decimal = D(6000)  # cm3 per kg, for chargeable weight
+
+    def __post_init__(self):
+        self.freight, self.volumetric_divisor = dec(self.freight, "freight"), dec(self.volumetric_divisor, "volumetric_divisor")
+        self.currency = (self.currency or "").upper()
+        self.allocate_by = (self.allocate_by or "weight").lower()
+        if self.allocate_by not in ALLOCATION_BASES:
+            raise ValueError(f"allocate_by must be one of {', '.join(ALLOCATION_BASES)} (got {self.allocate_by!r})")
+        if self.volumetric_divisor <= 0:
+            raise ValueError("volumetric_divisor must be > 0")
+
+
 @dataclass
 class Settings:
     base_currency: str = "USD"
@@ -67,6 +88,7 @@ class Settings:
     sales_vat_rate: Decimal = ZERO
     target_margin: Decimal = D("0.25")
     low_margin: Decimal = D("0.10")
+    shipments: dict[str, Shipment] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, d: dict) -> "Settings":
@@ -84,6 +106,12 @@ class Settings:
                                        dec(v.get("payment_rate"), f"{k}.payment_rate"),
                                        dec(v.get("fixed_fee"), f"{k}.fixed_fee"))
                            for k, v in d["platforms"].items()}
+        for k, v in d.get("shipments", {}).items():
+            try:
+                s.shipments[k] = Shipment(v.get("freight"), v.get("currency", ""), v.get("allocate_by", "weight"),
+                                          v.get("volumetric_divisor", 6000))
+            except ValueError as exc:
+                raise ValueError(f"shipments.{k}: {exc}") from None
         s.import_vat_recoverable = bool(d.get("import_vat_recoverable", False))
         for k in ("sales_vat_rate", "target_margin", "low_margin"):
             if k in d:
@@ -108,11 +136,16 @@ class Sku:
     loss_rate: Decimal = ZERO          # damage / returns provision, fraction of landed
     target_margin: Decimal | None = None
     name: str = ""
+    shipment: str = ""                 # id under [shipments.<id>] whose freight is shared
+    weight_kg: Decimal | None = None   # per unit
+    volume_m3: Decimal | None = None   # per unit
+    allocated_freight: Decimal = ZERO  # per unit, base currency; set by allocate_freight
 
     def __post_init__(self):
-        for k in ("price", "purchase_price", "quantity", "freight", "other_cost", "ad_cost", "loss_rate"):
+        for k in ("price", "purchase_price", "quantity", "freight", "other_cost", "ad_cost", "loss_rate",
+                  "allocated_freight"):
             setattr(self, k, dec(getattr(self, k), k))
-        for k in ("duty_rate", "target_margin"):
+        for k in ("duty_rate", "target_margin", "weight_kg", "volume_m3"):
             if getattr(self, k) is not None:
                 setattr(self, k, dec(getattr(self, k), k))
 
@@ -130,6 +163,9 @@ class Sku:
             other_cost=dec(g("other_cost"), "other_cost"), ad_cost=dec(g("ad_cost"), "ad_cost"),
             loss_rate=dec(g("loss_rate"), "loss_rate"),
             target_margin=dec(g("target_margin"), "target_margin") if str(g("target_margin")).strip() else None,
+            shipment=(g("shipment") or "").strip(),
+            weight_kg=dec(g("weight_kg"), "weight_kg") if str(g("weight_kg")).strip() else None,
+            volume_m3=dec(g("volume_m3"), "volume_m3") if str(g("volume_m3")).strip() else None,
         )
 
 
@@ -185,7 +221,7 @@ def calculate(item: Sku, s: Settings) -> Result:
         raise ValueError(f"{item.sku}: unknown platform {item.platform!r}")
     cat, plat = s.categories[item.category], s.platforms[item.platform]
     product = item.purchase_price * _fx(s, item.purchase_currency, item.sku)
-    freight = item.freight * _fx(s, item.freight_currency, item.sku) / item.quantity
+    freight = item.freight * _fx(s, item.freight_currency, item.sku) / item.quantity + item.allocated_freight
     cif = product + freight
     duty_rate = item.duty_rate if item.duty_rate is not None else cat.duty_rate
     duty = cif * duty_rate
@@ -214,3 +250,58 @@ def calculate(item: Sku, s: Settings) -> Result:
     return Result(item.sku, product, freight, cif, duty_rate, duty, import_vat, landed, unit_cost,
                   net_revenue, fees, profit, margin, break_even, target, batch_cost,
                   profit * item.quantity, roi, status)
+
+
+def allocation_basis(item: Sku, sh: Shipment, s: Settings) -> Decimal:
+    """Weight of one SKU line in its shipment's split (per-unit basis x quantity)."""
+    by = sh.allocate_by
+    if by == "quantity":
+        return item.quantity
+    if by == "value":
+        return item.purchase_price * _fx(s, item.purchase_currency, item.sku) * item.quantity
+    if by in ("weight", "chargeable") and item.weight_kg is None and not (by == "chargeable" and item.volume_m3 is not None):
+        raise ValueError(f"{item.sku}: shipment {item.shipment!r} is split by {by} but weight_kg is empty")
+    if by == "volume" and item.volume_m3 is None:
+        raise ValueError(f"{item.sku}: shipment {item.shipment!r} is split by volume but volume_m3 is empty")
+    for k in ("weight_kg", "volume_m3"):
+        v = getattr(item, k)
+        if v is not None and v < 0:
+            raise ValueError(f"{item.sku}: {k} must not be negative")
+    if by == "weight":
+        unit = item.weight_kg
+    elif by == "volume":
+        unit = item.volume_m3
+    else:  # chargeable: the larger of actual and volumetric weight, per unit
+        actual = item.weight_kg if item.weight_kg is not None else ZERO
+        volumetric = (item.volume_m3 or ZERO) * D(1000000) / sh.volumetric_divisor
+        unit = max(actual, volumetric)
+    return unit * item.quantity
+
+
+def allocate_freight(items: list[Sku], s: Settings) -> dict[str, dict]:
+    """Split each shared shipment's freight over its SKU lines and set `allocated_freight` per unit.
+
+    Lines with an unknown shipment id, or a missing weight / volume for the chosen basis,
+    raise ValueError. Returns a summary per shipment: basis, total basis, freight in base currency.
+    """
+    groups: dict[str, list[Sku]] = {}
+    for it in items:
+        if it.shipment:
+            if it.shipment not in s.shipments:
+                raise ValueError(f"{it.sku}: unknown shipment {it.shipment!r} (add it under [shipments.{it.shipment}])")
+            if it.quantity <= 0:
+                raise ValueError(f"{it.sku}: quantity must be > 0")
+            groups.setdefault(it.shipment, []).append(it)
+    summary = {}
+    for sid, members in groups.items():
+        sh = s.shipments[sid]
+        total_freight = sh.freight * _fx(s, sh.currency, f"shipment {sid}")
+        bases = [allocation_basis(it, sh, s) for it in members]
+        total = sum(bases, ZERO)
+        if total <= 0:
+            raise ValueError(f"shipment {sid!r}: total {sh.allocate_by} is 0, cannot split freight")
+        for it, b in zip(members, bases):
+            it.allocated_freight = total_freight * b / total / it.quantity
+        summary[sid] = {"allocate_by": sh.allocate_by, "total_basis": total, "freight": total_freight,
+                        "lines": len(members)}
+    return summary

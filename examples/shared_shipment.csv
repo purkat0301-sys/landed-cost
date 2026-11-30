@@ -1,0 +1,5 @@
+sku,name,quantity,purchase_currency,purchase_price,shipment,weight_kg,volume_m3,category,platform,price
+LMP-01,Desk lamp,400,CNY,55,SEA-01,1.2,0.012,electronics,marketplace,24.99
+PIL-02,Cushion,600,CNY,20,SEA-01,0.4,0.020,apparel,own-shop,14.00
+CBL-03,USB-C cable,2000,USD,0.90,AIR-02,0.05,0.0002,electronics,marketplace,6.99
+EAR-04,Earbuds,500,USD,7.50,AIR-02,0.15,0.0012,electronics,marketplace,29.99
