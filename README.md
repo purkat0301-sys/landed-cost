@@ -102,7 +102,12 @@ There is no widely used open-source landed-cost library; most calculators are si
 | Scriptable / CI / API use | ✅ | ❌ | ❌ |
 | Visual, no install | ❌ | ✅ | ✅ |
 
-Prefer a ready-made spreadsheet with the same math, 60 SKU rows and a dashboard? See the paid *Landed Cost & Profit Calculator for Importers* on [Gumroad](https://purkat.gumroad.com/l/hcboye). It was built and tested in LibreOffice and has not yet been opened in real Excel or Google Sheets. This tool is free and complete without it.
+Get the spreadsheet:
+
+- Free: [Landed Cost Quick Check](https://purkat.gumroad.com/l/cbckzg) (10 SKUs). The file is free; enter $0 at checkout. LibreOffice-tested; Excel/Google Sheets not yet verified.
+- Paid: *[Landed Cost & Profit Calculator for Importers](https://purkat.gumroad.com/l/hcboye)* ($12.99, 60 SKUs and a dashboard), also in the [set of 3](https://purkat.gumroad.com/l/klgdrt) ($18.99). Built and tested in LibreOffice; not yet opened in real Excel or Google Sheets.
+
+This command-line tool is free and complete without them.
 
 ## FAQ
 
